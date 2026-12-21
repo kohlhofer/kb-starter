@@ -118,6 +118,71 @@ Each knowledge base is its own corpus. Two kinds of crossing are allowed, both d
 
 Material that belongs in another KB is handed off, not linked: a source is ingested there; a lesson without a source goes into that KB's `QUESTIONS.md` under *Inbox from other KBs*. The `kb-ingest` skill has the procedure.
 
+### Splitting a KB
+
+Check the subject before ingest, after composing or updating articles, and
+during every health check. Use an existing KB when it already covers the
+subject. Keep a short-lived project under its parent subject.
+
+**Split a durable subject when at least two signals apply.**
+
+- **Volume** counts once if the subject has more than 10 articles or more than
+  30% of the KB's articles. The lint counts distinct articles and excludes
+  navigation files, RAW and outputs.
+- **Independence** means the subject has its own terms, decisions or architecture.
+- **Activity** means several agents contribute regularly. Cite repeated work.
+- **Retrieval** means the subject crowds out useful results for unrelated
+  searches. Record a query and what it displaced.
+- **Lifecycle** means the subject needs a separate review, maintenance or
+  release schedule. Say what needs independent attention.
+
+In `Wiki/INDEX.md`, put each article under one `## Subject` heading. Start
+its list entry with `- [[slug]]`. Use `###` for subdivisions. The librarian
+records evidence for the last four signals in `kb.json`, keyed by the exact
+level-two headings. Assess each subject relative to the rest of the KB. Leave
+the home subject's entry empty. It already has its own KB.
+
+```json
+{
+  "topics": {
+    "Engineering": {},
+    "Publishing": {
+      "lifecycle": "An editor checks these articles before each monthly issue."
+    }
+  }
+}
+```
+
+For example, four publishing articles in a ten-article wiki meet the volume
+threshold. The monthly review supplies the second signal. Three articles in
+that wiki would stay together with engineering unless another signal applied.
+
+For an existing KB, group its index and add `topics` at the first assessment.
+Preserve the other keys. Use `{}` for a subject with no supporting evidence.
+Refresh reasons as the work changes. Run `bin/kb-lint --topics <kb>` to see the
+counts, signals and files to check. A missing assessment or required split
+returns exit code 1. Once `topics` is present, these checks also apply to
+lint, pre-commit and recording a compile or health check.
+
+During a normal writing pass, the librarian completes a required split in
+the same task. A read-only check only reports the plan. Respect the user's
+scope and any work in progress.
+
+1. Check git status and inspect inbound links, including links from other KBs.
+   Reuse a suitable sibling or use `kb-new` to scaffold `<topic>_kb` at the
+   workspace root. Never create a nested repository.
+2. Move the articles and their exclusive RAW sources unchanged, including
+   sidecars. Keep shared originals and copy them byte for byte where a second
+   KB cites them directly. Check outputs, uncited sources and pending material
+   before moving anything. Never overwrite a different file with the same name.
+3. Move the registry entries, questions and outputs that belong to the subject.
+   Preserve slugs and history. Update both indexes, scopes, states and logs.
+   Keep article audit dates with the articles. A new KB needs its own full
+   audit. Refresh `topics` and declare any cross-KB links in `routes`.
+4. Run `bin/kb-lint --topics` and `bin/kb-lint` across the workspace. Compare
+   source contents with the originals and check that the moved articles are
+   findable. Commit both sides of the move together with explicit paths.
+
 ### The lint runs before the librarian thinks
 
 `bin/kb-lint [kb]` checks link resolution, registry coverage, index drift, frontmatter, the Status and Provenance enums, output kinds, and stale dates. `--fix` applies the mechanical fixes. Every skill runs it first and finishes with zero errors. The pre-commit hook (`git config core.hooksPath .githooks`, once per clone) runs it on the KBs touched by each commit.
