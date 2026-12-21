@@ -7,6 +7,13 @@ description: "Put a source into a knowledge base's RAW/ folder correctly: verbat
 
 RAW is the evidence layer. Everything the wiki claims traces to a file here, so the rules are strict.
 
+## Choose the subject first
+
+Check whether an existing KB owns the source. Follow **Splitting a KB** in
+the root manual. Reassess the affected subject and run `bin/kb-lint --topics <kb>`
+before filing. Route the source to the resulting KB. Count articles again
+during compilation. An ingest-only request still leaves compilation to the user.
+
 ## Verbatim, always
 
 Save the source word for word. Never summarise, paraphrase, condense, or reorder on ingest. Preserve the source's own headings. Distillation happens in the wiki.

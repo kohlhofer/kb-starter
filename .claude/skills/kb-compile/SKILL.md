@@ -31,6 +31,13 @@ Reads every RAW file that is not yet registered, writes or updates the wiki arti
 7. Contradictions are cross-referenced, not reconciled (root manual, *wiki article standard*); log the tension under *Held tensions* in `QUESTIONS.md`.
 7. Anything the user told you in conversation that ends up in an article needs its own RAW file first; follow the *Owner statements* section of the `kb-ingest` skill.
 
+## Check subject boundaries
+
+Update the index headings and topic evidence in kb.json. Run
+`bin/kb-lint --topics <kb>` on the updated index. Follow **Splitting a KB** in
+the root manual for each qualifying subject. Include both KBs in the finish
+steps and commit each split as a unit.
+
 ## Finish
 
 1. `bin/kb-lint --fix <kb>` then `bin/kb-lint <kb>`. Zero errors before you write the log. Warnings are fine if they are deliberate; say which.

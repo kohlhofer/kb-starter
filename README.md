@@ -26,6 +26,16 @@ Run "health check" now and then. Claude nudges you at session start when a knowl
 - `bin/kb-lint` does the mechanical checks: broken links, unregistered sources, missing frontmatter, index drift. The session-start hook in `.claude/settings.json` and the pre-commit hook in `.githooks/` both run it.
 - `_KB_CLAUDE_TEMPLATE.md` is the template `kb-new` uses for each knowledge base's own `CLAUDE.md`.
 
+## When a subject needs its own knowledge base
+
+A busy subject can crowd out the rest of a wiki. The librarian checks for
+[five signals](CLAUDE.md#splitting-a-kb) and separates a subject when two
+apply. Run `bin/kb-lint --topics` to inspect the evidence and see which
+articles and sources belong together. The command only reads files.
+
+Existing KBs keep working without a `topics` field in `kb.json`. The librarian
+adds it when it next assesses the index.
+
 ## Reading Your Knowledge Bases
 
 Every file here is plain markdown, so any editor works. I read mine in [Markdown Library ML-42](https://fieldbw.com/ml-42), a Mac app I made. Point it at this folder and you get the wiki as rendered documents with search across every knowledge base. When Claude rewrites an article, ML-42 reloads it on the spot.

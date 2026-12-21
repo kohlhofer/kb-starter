@@ -18,6 +18,9 @@ Question answering conserves the corpus; drafting expands it. Web research is pa
 
 ## Finish
 
+Update the index groups and kb.json evidence. Run `bin/kb-lint --topics <kb>`.
+Apply the manual's **Splitting a KB** procedure before finishing the draft.
+
 1. `bin/kb-lint --fix <kb>` then `bin/kb-lint <kb>`, zero errors.
 2. CHANGELOG entry at the top: `## YYYY-MM-DD — Article drafted: <slug>` with the sources landed and anything held.
 3. Rewrite `<kb>/STATE.md` if the KB's shape changed (a new cluster, a gap closed).

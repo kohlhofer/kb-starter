@@ -7,6 +7,14 @@ description: "Audit one knowledge base: run the mechanical lint, apply its fixes
 
 Two halves. The script does the mechanical half; you do the judgement half. Never re-derive by hand what `bin/kb-lint` already reports.
 
+## 0. Check subject boundaries
+
+Before any skip or sampling decision, reassess the entire index and update
+kb.json topic evidence under the workspace manual's **Splitting a KB** rules.
+Run `bin/kb-lint --topics <kb>`. Perform required splits now using that procedure.
+Include both KBs in the checks and record the signals and move in both logs.
+Only record a health check for material actually audited.
+
 ## 1. Mechanical
 
 From the workspace root:
@@ -95,8 +103,8 @@ If pending items exist, follow with a numbered list of the pending categories an
 
 ## Boundaries
 
-- One KB per invocation.
-- Never deletes or edits RAW content (frontmatter `unknown` fills excepted).
-- Never edits `CLAUDE.md` files or `kb.json` `routes`.
+- One starting KB per invocation. A required split includes the destination.
+- Preserve RAW content during moves. Only fill missing frontmatter with `unknown`.
+- Change scope manuals and routes only as required by a split.
 - Never drafts articles or runs web research; it lists candidates and offers.
 - No schedule. The session-start nudge (`bin/kb-lint --nudge`) says when a check is overdue; the user decides when to run it.

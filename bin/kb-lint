@@ -11,6 +11,7 @@ Usage:
   kb-lint --fix [KB ...]           apply mechanical fixes, then check
   kb-lint --nudge                  one line per KB that needs attention (session-start hook)
   kb-lint --nudge --json           same, wrapped as a SessionStart hook payload
+  kb-lint --topics [KB ...]        assess index sections and list files for required splits
   kb-lint --sample KB N            pick N articles for a delta audit, deterministically
   kb-lint --record KB EVENT [--type delta|full]
                                    record a compile / health-check run in kb.json
@@ -66,7 +67,8 @@ FIELD_RE = {  # [ \t]* not \s*: the match must stop at the end of its own line
 # --------------------------------------------------------------------------- helpers
 
 class Report:
-    def __init__(self, quiet: bool = False, errors_only: bool = False):
+    def __init__(self, quiet: bool = False, errors_only: bool = False, messages: list[str] | None = None):
+        self.messages = messages
         self.quiet = quiet
         self.errors_only = errors_only
         self.errors = 0
@@ -76,6 +78,9 @@ class Report:
         if level == "INFO" and (self.quiet or self.errors_only):
             return
         if level == "WARN" and self.errors_only:
+            return
+        if self.messages is not None:
+            self.messages.append(msg)
             return
         print(f"{kb}: {where}: {level}: {msg}")
 
@@ -374,8 +379,89 @@ class KB:
 
 # --------------------------------------------------------------------------- checks
 
+TOPIC_ENTRY = re.compile(
+    r"^\s*[-*]\s+(?:\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]|\[[^]]+\]\(([^)]+)\.md\)|`([^`]+)\.md`)"
+)
+TOPIC_SIGNALS = ("independence", "activity", "retrieval", "lifecycle")
+
+
+def topic_checks(kb: KB, rep: Report, show=False):
+    """Measure each durable subject once. The librarian supplies qualitative evidence."""
+    # Existing workspaces can adopt topic tracking at the next writing pass.
+    if "topics" not in kb.state and not show:
+        return
+    index = kb.wiki_dir / "INDEX.md"
+    if not index.is_file():
+        rep.error(kb.name, "Wiki/INDEX.md", "missing topic index")
+        return
+    groups = defaultdict(set)
+    heading = None
+    for line in read(index).splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+        # Count entry links only, never a second link in a description.
+        match = TOPIC_ENTRY.match(line)
+        if match and heading:
+            slug = next(x for x in match.groups() if x)
+            if slug in kb.article_slugs:
+                groups[heading].add(slug)
+    covered = set()
+    for name, members in groups.items():
+        for duplicate in sorted(covered & members):
+            rep.error(kb.name, "Wiki/INDEX.md", f"multiple topics for {duplicate}")
+        covered.update(members)
+    missing = kb.article_slugs - covered
+    if missing:
+        rep.error(kb.name, "Wiki/INDEX.md", "group article entries under ## headings: " + ", ".join(sorted(missing)))
+
+    topics = kb.state.get("topics", {})
+    if not isinstance(topics, dict):
+        rep.error(kb.name, "kb.json", "topics must map index headings to evidence")
+        return
+    for name in sorted(topics.keys() - groups.keys()):
+        rep.error(kb.name, "kb.json", f"topic has no index entries: {name}")
+    total = len(kb.articles)
+    for name, members in groups.items():
+        count = len(members)
+        evidence = topics.get(name)
+        label = f"{name} ({count}/{total}, {count/total:.1%})"
+        if not isinstance(evidence, dict):
+            rep.error(kb.name, "kb.json", f"assess {label} under topics before finishing")
+            continue
+        if any(k not in TOPIC_SIGNALS or not isinstance(v, str) or not v.strip()
+               for k, v in evidence.items()):
+            rep.error(kb.name, "kb.json", f"{name}: use nonempty evidence for {', '.join(TOPIC_SIGNALS)} only")
+            continue
+        signals = sorted(evidence)
+        if count > 10 or count * 10 > total * 3:
+            signals.insert(0, "volume")
+        detail = f"{label}: {', '.join(signals) or 'no signals'}"
+        if len(signals) < 2:
+            if show:
+                print(f"{kb.name}: keep section {detail}")
+            continue
+        rep.error(kb.name, "topics", f"split required for {detail}. Follow CLAUDE.md, Splitting a KB.")
+        if show:
+            show_topic_files(kb, members)
+
+
+def show_topic_files(kb: KB, members: set[str]):
+    moving, staying = set(), set()
+    for path in kb.articles:
+        target = moving if path.stem in members else staying
+        for link in LINK_RE.findall(read(path)):
+            source = kb.raw_by_stem.get(link) or kb.raw_by_name.get(link)
+            if source:
+                target.add(source.relative_to(kb.raw_dir).as_posix())
+    print("Articles:", ", ".join(sorted(members)))
+    print("Cited RAW:", ", ".join(sorted(moving - staying)))
+    print("Shared RAW (retain original):", ", ".join(sorted(moving & staying)) or "none")
+    print("Check uncited RAW, sidecars, outputs, questions and inbound links before moving.")
+
+
 def check_kb(kb: KB, all_kbs: dict[str, KB], rep: Report, fix: bool):
     n = kb.name
+    topic_checks(kb, rep)
 
     for d, label in ((kb.raw_dir, "RAW/"), (kb.wiki_dir, "Wiki/"), (kb.out_dir, "Outputs/")):
         if not d.exists():
@@ -586,6 +672,9 @@ def nudge_lines(kbs: list[KB]) -> list[str]:
     lines = []
     for kb in kbs:
         notes = []
+        topic_checks(kb, Report(messages=notes))
+        if "topics" not in kb.state and kb.articles:
+            notes.append("assess topics at the next compile or health check")
         unreg = kb.unregistered_raw()
         if unreg:
             notes.append(f"{len(unreg)} RAW file{'s' if len(unreg) != 1 else ''} not compiled")
@@ -699,6 +788,11 @@ def main(argv: list[str]) -> int:
             print(l)
         return 0
 
+    if args and args[0] == "--topics":
+        for path in resolve_kbs(args[1:]):
+            topic_checks(KB(path), rep, show=True)
+        return int(bool(rep.errors))
+
     if args and args[0] == "--sample":
         if len(args) < 3:
             sys.exit("usage: kb-lint --sample KB N")
@@ -714,6 +808,9 @@ def main(argv: list[str]) -> int:
         if "--type" in args:
             kind = args[args.index("--type") + 1]
         kb = KB(resolve_kbs([args[1]])[0])
+        topic_checks(kb, rep)
+        if rep.errors:
+            return 1
         record(kb, args[2], kind)
         return 0
 
